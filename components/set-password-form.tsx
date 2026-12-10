@@ -62,7 +62,12 @@ export function SetPasswordForm() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form
+          method="post"
+          onSubmit={handleSubmit}
+          className="space-y-4"
+          noValidate
+        >
           {error && (
             <div
               role="alert"

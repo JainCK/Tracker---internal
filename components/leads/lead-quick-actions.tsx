@@ -1,6 +1,6 @@
 "use client";
 
-import { Mail, MessageCircle, Phone, PlusCircle } from "lucide-react";
+import { Mail, MessageCircle, Pencil, Phone, PlusCircle } from "lucide-react";
 import type { LeadChannel, LeadRow } from "@/hooks/useLeads";
 import {
   buildMailtoUrl,
@@ -13,12 +13,14 @@ interface LeadQuickActionsProps {
   lead: LeadRow;
   compact?: boolean;
   onLogTouch: (lead: LeadRow, initialChannel?: LeadChannel) => void;
+  onEdit?: (lead: LeadRow) => void;
 }
 
 export function LeadQuickActions({
   lead,
   compact = false,
   onLogTouch,
+  onEdit,
 }: LeadQuickActionsProps) {
   const telUrl = buildTelUrl(lead.phone_e164);
   const waUrl = buildWhatsAppUrl({
@@ -122,6 +124,17 @@ export function LeadQuickActions({
         <PlusCircle className="h-4 w-4" />
         <span>Log touch</span>
       </Button>
+      {onEdit && (
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-[44px] md:min-h-[36px]"
+          onClick={() => onEdit(lead)}
+        >
+          <Pencil className="h-4 w-4" />
+          <span>Edit</span>
+        </Button>
+      )}
     </div>
   );
 }

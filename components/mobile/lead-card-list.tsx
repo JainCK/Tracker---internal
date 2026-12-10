@@ -144,7 +144,11 @@ export function MobileLeadCardList({
               className="mt-3 border-t border-slate-200/70 pt-2.5"
               onClick={(e) => e.stopPropagation()}
             >
-              <LeadQuickActions lead={lead} onLogTouch={onLogTouch} />
+              <LeadQuickActions
+                lead={lead}
+                onLogTouch={onLogTouch}
+                onEdit={onOpenDrawer}
+              />
             </div>
           </div>
         );

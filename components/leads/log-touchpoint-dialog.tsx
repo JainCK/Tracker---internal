@@ -13,7 +13,8 @@ import {
   useLogTouchpoint,
   type LogTouchpointResult,
 } from "@/hooks/useTouchpoint";
-import { addDaysIst, formatFollowupDate } from "@/lib/dates";
+import { addDaysIst, formatFollowupDate, todayIst } from "@/lib/dates";
+import { saveLeadCallReminder } from "@/lib/call-reminders";
 import { logTouchpointSchema } from "@/lib/schemas";
 import {
   CHANNEL_OUTCOMES,
@@ -55,6 +56,7 @@ export function LogTouchpointDialog({
   const [note, setNote] = useState("");
   const [nextDate, setNextDate] = useState("");
   const [nextChannel, setNextChannel] = useState<LeadChannel>("call");
+  const [reminderTime, setReminderTime] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [postResult, setPostResult] = useState<LogTouchpointResult | null>(
     null
@@ -69,6 +71,7 @@ export function LogTouchpointDialog({
     setNote("");
     setNextChannel(startChannel);
     setNextDate(isColdLead ? addDaysIst(coldGapDays) : "");
+    setReminderTime("");
     setError(null);
     setPostResult(null);
   }, [lead, initialChannel, isColdLead, coldGapDays]);
@@ -123,6 +126,16 @@ export function LogTouchpointDialog({
 
     try {
       const res = await logTouchpoint.mutateAsync(parsed.data);
+      const scheduledDate = willHitColdMax
+        ? null
+        : (parsed.data.nextDate ?? (res.next_followup_date || null));
+      saveLeadCallReminder(lead.id, {
+        businessName: lead.business_name ?? "Lead",
+        contactName: lead.contact_name ?? "Contact",
+        phoneE164: lead.phone_e164 ?? null,
+        dueDate: scheduledDate,
+        dueTime: reminderTime,
+      });
       if (res.suggest_close || res.prompt_status) {
         setPostResult(res);
       } else {
@@ -366,11 +379,15 @@ export function LogTouchpointDialog({
                   <>
                     <div className="flex flex-wrap gap-1.5">
                       {[
+                        { label: "Today", days: 0 },
                         { label: "+1d", days: 1 },
                         { label: `+${coldGapDays}d`, days: coldGapDays },
                         { label: "+1w", days: 7 },
                       ].map((preset) => {
-                        const target = addDaysIst(preset.days);
+                        const target =
+                          preset.days === 0
+                            ? todayIst()
+                            : addDaysIst(preset.days);
                         return (
                           <button
                             key={preset.label}
@@ -401,7 +418,7 @@ export function LogTouchpointDialog({
                       </button>
                     </div>
 
-                    <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid gap-2 sm:grid-cols-3">
                       <Input
                         id="tp-next-date"
                         type="date"
@@ -422,6 +439,15 @@ export function LogTouchpointDialog({
                           </option>
                         ))}
                       </select>
+                      <Input
+                        id="tp-reminder-time"
+                        type="time"
+                        aria-label="Call reminder time (IST)"
+                        title="Optional in-app call reminder time (IST)"
+                        disabled={!nextDate}
+                        value={nextDate ? reminderTime : ""}
+                        onChange={(e) => setReminderTime(e.target.value)}
+                      />
                     </div>
                   </>
                 )}

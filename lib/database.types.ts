@@ -738,6 +738,16 @@ export type Database = {
           old_status_id: string;
         }[];
       };
+      lead_tab_counts: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          all_count: number;
+          closed_count: number;
+          overdue_count: number;
+          today_count: number;
+          upcoming_count: number;
+        }[];
+      };
       log_touchpoint: {
         Args: {
           p_channel: Database["public"]["Enums"]["channel"];

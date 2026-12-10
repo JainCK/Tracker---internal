@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { LogoutButton } from "@/components/logout-button";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { CallReminderBridge } from "@/components/notifications/call-reminder-bridge";
 import { CurrentUserProvider, type CurrentUser } from "@/hooks/useCurrentUser";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useRealtime } from "@/hooks/useRealtime";
@@ -76,6 +77,7 @@ export function AppShell({ user, children }: AppShellProps) {
   return (
     <CurrentUserProvider value={user}>
       <RealtimeBridge />
+      <CallReminderBridge />
       <div className="min-h-screen bg-slate-50 text-slate-900">
         {/* Desktop & Mobile Top Header */}
         <header className="sticky top-0 z-30 border-b border-border bg-white">

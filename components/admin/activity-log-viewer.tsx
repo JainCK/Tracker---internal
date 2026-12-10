@@ -7,6 +7,7 @@ import { useProfiles } from "@/hooks/useProfiles";
 import { formatDateTimeIst } from "@/lib/dates";
 import type { Json, Tables } from "@/lib/database.types";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type AuditLogRow = Tables<"audit_log">;
@@ -53,39 +54,83 @@ function formatChangesSummary(action: string, changes: Json | null): string {
   return `Fields: ${keys.slice(0, 6).join(", ")}${keys.length > 6 ? "…" : ""}`;
 }
 
+interface ActivityQueryFilters {
+  actorId: string;
+  tableName: string;
+  dateFrom: string;
+  dateTo: string;
+  limit: number;
+}
+
 export function ActivityLogViewer() {
   const [actorId, setActorId] = useState("");
   const [tableName, setTableName] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [limit, setLimit] = useState(100);
+  const [appliedFilters, setAppliedFilters] =
+    useState<ActivityQueryFilters | null>(null);
 
   const { profiles, profileById } = useProfiles();
 
   const {
     data: rows = [],
     isLoading,
+    isFetching,
     error,
+    refetch,
   } = useQuery<AuditLogRow[]>({
-    queryKey: ["audit-log", actorId, tableName, dateFrom, dateTo, limit],
+    queryKey: ["audit-log", appliedFilters],
+    enabled: appliedFilters !== null,
     queryFn: async () => {
+      if (!appliedFilters) return [];
       const supabase = createClient();
       let query = supabase
         .from("audit_log")
         .select("*")
         .order("at", { ascending: false })
-        .limit(limit);
+        .limit(appliedFilters.limit);
 
-      if (actorId) query = query.eq("actor", actorId);
-      if (tableName) query = query.eq("table_name", tableName);
-      if (dateFrom) query = query.gte("at", `${dateFrom}T00:00:00+05:30`);
-      if (dateTo) query = query.lte("at", `${dateTo}T23:59:59+05:30`);
+      if (appliedFilters.actorId) {
+        query = query.eq("actor", appliedFilters.actorId);
+      }
+      if (appliedFilters.tableName) {
+        query = query.eq("table_name", appliedFilters.tableName);
+      }
+      if (appliedFilters.dateFrom) {
+        query = query.gte("at", `${appliedFilters.dateFrom}T00:00:00+05:30`);
+      }
+      if (appliedFilters.dateTo) {
+        query = query.lte("at", `${appliedFilters.dateTo}T23:59:59+05:30`);
+      }
 
       const { data, error: err } = await query;
       if (err) throw new Error(err.message);
       return data ?? [];
     },
   });
+
+  function handleRunReport() {
+    const nextFilters: ActivityQueryFilters = {
+      actorId,
+      tableName,
+      dateFrom,
+      dateTo,
+      limit: 100,
+    };
+    const isSame =
+      appliedFilters &&
+      appliedFilters.actorId === nextFilters.actorId &&
+      appliedFilters.tableName === nextFilters.tableName &&
+      appliedFilters.dateFrom === nextFilters.dateFrom &&
+      appliedFilters.dateTo === nextFilters.dateTo &&
+      appliedFilters.limit === nextFilters.limit;
+
+    if (isSame) {
+      void refetch();
+    } else {
+      setAppliedFilters(nextFilters);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -144,7 +189,20 @@ export function ActivityLogViewer() {
           />
         </div>
 
-        {(actorId || tableName || dateFrom || dateTo) && (
+        <Button
+          type="button"
+          className="min-h-[44px] md:min-h-[36px]"
+          disabled={isFetching}
+          onClick={handleRunReport}
+        >
+          {isFetching
+            ? "Loading…"
+            : appliedFilters
+              ? "Refresh report"
+              : "Load activity report"}
+        </Button>
+
+        {(actorId || tableName || dateFrom || dateTo || appliedFilters) && (
           <button
             type="button"
             onClick={() => {
@@ -152,6 +210,7 @@ export function ActivityLogViewer() {
               setTableName("");
               setDateFrom("");
               setDateTo("");
+              setAppliedFilters(null);
             }}
             className="min-h-[44px] px-2 text-xs font-medium text-indigo-600 hover:text-indigo-800 md:min-h-[36px]"
           >
@@ -160,7 +219,15 @@ export function ActivityLogViewer() {
         )}
       </div>
 
-      {isLoading ? (
+      {appliedFilters === null ? (
+        <div className="rounded-lg border border-border bg-white p-8 text-center text-sm text-slate-600">
+          Choose optional filters above and click{" "}
+          <span className="font-medium text-slate-900">
+            Load activity report
+          </span>{" "}
+          when you want to inspect recent changes.
+        </div>
+      ) : isLoading ? (
         <div className="rounded-lg border border-border bg-white p-6 text-sm text-slate-500">
           Loading activity log…
         </div>
@@ -265,11 +332,15 @@ export function ActivityLogViewer() {
             </table>
           </div>
 
-          {rows.length >= limit && (
+          {appliedFilters && rows.length >= appliedFilters.limit && (
             <div className="flex justify-center">
               <button
                 type="button"
-                onClick={() => setLimit((l) => l + 100)}
+                onClick={() =>
+                  setAppliedFilters((prev) =>
+                    prev ? { ...prev, limit: prev.limit + 100 } : prev
+                  )
+                }
                 className="min-h-[44px] rounded-lg border border-border bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 md:min-h-[36px]"
               >
                 Load more entries

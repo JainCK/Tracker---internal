@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { loginSchema } from "@/lib/schemas";
@@ -29,6 +29,11 @@ export function LoginForm({
       : null
   );
   const [loading, setLoading] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -87,7 +92,12 @@ export function LoginForm({
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form
+          method="post"
+          onSubmit={handleSubmit}
+          className="space-y-4"
+          noValidate
+        >
           {error && (
             <div
               role="alert"
@@ -101,7 +111,6 @@ export function LoginForm({
             <Label htmlFor="email">Email</Label>
             <Input
               id="email"
-              name="email"
               type="email"
               autoComplete="email"
               required
@@ -116,7 +125,6 @@ export function LoginForm({
             <Label htmlFor="password">Password</Label>
             <Input
               id="password"
-              name="password"
               type="password"
               autoComplete="current-password"
               required
@@ -130,7 +138,7 @@ export function LoginForm({
           <Button
             type="submit"
             className="min-h-[44px] w-full"
-            disabled={loading}
+            disabled={loading || !hydrated}
           >
             {loading ? "Signing in…" : "Sign in"}
           </Button>

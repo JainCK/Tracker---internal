@@ -165,6 +165,7 @@ export function TodayWorkspace() {
               onLogTouch={(target, channel) =>
                 setLogTarget({ lead: target, channel })
               }
+              onEdit={(target) => setSelectedLeadId(target.id ?? null)}
             />
           </div>
         </div>

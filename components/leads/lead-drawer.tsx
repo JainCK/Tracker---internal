@@ -10,6 +10,7 @@ import type {
 import type { OptionRow } from "@/hooks/useOptions";
 import type { ProfileSummary } from "@/hooks/useProfiles";
 import { leadDetailsSchema } from "@/lib/schemas";
+import { getCallReminder, saveLeadCallReminder } from "@/lib/call-reminders";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -61,6 +62,7 @@ export function LeadDrawer({
   const [nextFollowupDate, setNextFollowupDate] = useState("");
   const [nextFollowupChannel, setNextFollowupChannel] =
     useState<LeadChannel>("call");
+  const [reminderTime, setReminderTime] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -86,6 +88,12 @@ export function LeadDrawer({
     setAssignedTo(lead.assigned_to ?? "");
     setNextFollowupDate(lead.next_followup_date ?? "");
     setNextFollowupChannel(lead.next_followup_channel ?? "call");
+    const existingReminder = lead.id ? getCallReminder(lead.id) : null;
+    setReminderTime(
+      existingReminder && existingReminder.dueDate === lead.next_followup_date
+        ? existingReminder.dueTime
+        : ""
+    );
     setError(null);
     setSavedNotice(false);
     // Sync drawer form only when opening a different lead so remote Realtime refreshes never overwrite unsaved edits.
@@ -156,6 +164,15 @@ export function LeadDrawer({
           next_followup_channel: parsed.data.nextFollowupChannel,
         },
       });
+      if (lead.id) {
+        saveLeadCallReminder(lead.id, {
+          businessName: parsed.data.businessName,
+          contactName: parsed.data.contactName,
+          phoneE164: parsed.data.phoneE164 || null,
+          dueDate: parsed.data.nextFollowupDate,
+          dueTime: reminderTime,
+        });
+      }
       setSavedNotice(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save changes");
@@ -404,7 +421,7 @@ export function LeadDrawer({
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-1">
                   <Label htmlFor="drawer-fu-date">Next follow-up</Label>
                   <Input
@@ -429,6 +446,28 @@ export function LeadDrawer({
                     <option value="email">Email</option>
                     <option value="meeting">Meeting</option>
                   </select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="drawer-fu-time">Reminder time (IST)</Label>
+                  <div className="flex items-center gap-1">
+                    <Input
+                      id="drawer-fu-time"
+                      type="time"
+                      disabled={!nextFollowupDate}
+                      value={nextFollowupDate ? reminderTime : ""}
+                      onChange={(e) => setReminderTime(e.target.value)}
+                    />
+                    {reminderTime && nextFollowupDate && (
+                      <button
+                        type="button"
+                        aria-label="Clear reminder time"
+                        onClick={() => setReminderTime("")}
+                        className="rounded p-2 text-xs text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 

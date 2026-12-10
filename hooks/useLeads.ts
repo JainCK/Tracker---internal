@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { addDaysIst, todayIst } from "@/lib/dates";
 import { normalizePhoneToE164 } from "@/lib/phone";
 import type { AddLeadInput } from "@/lib/schemas";
+import { OPTIONS_QUERY_KEY, type OptionRow } from "@/hooks/useOptions";
 import type { Database, Tables, TablesUpdate } from "@/lib/database.types";
 
 export type LeadRow = Tables<"lead_rows">;
@@ -95,31 +96,6 @@ function createRowQuery(tab: LeadTab) {
   }
 }
 
-function createCountQuery(tab: LeadTab) {
-  const supabase = createClient();
-  const today = todayIst();
-  const upcomingEnd = addDaysIst(7, today);
-  const base = supabase
-    .from("lead_rows")
-    .select("id", { count: "exact", head: true });
-
-  switch (tab) {
-    case "today":
-      return base.eq("is_closed", false).eq("next_followup_date", today);
-    case "overdue":
-      return base.eq("is_closed", false).lt("next_followup_date", today);
-    case "upcoming":
-      return base
-        .eq("is_closed", false)
-        .gt("next_followup_date", today)
-        .lte("next_followup_date", upcomingEnd);
-    case "closed":
-      return base.eq("is_closed", true);
-    case "all":
-      return base;
-  }
-}
-
 async function fetchLeadsPage(
   filters: LeadsFilterState,
   offset: number
@@ -171,24 +147,21 @@ export function useLeads(filters: LeadsFilterState) {
   });
 }
 
-async function countForTab(tab: LeadTab): Promise<number> {
-  const { count, error } = await createCountQuery(tab);
-  if (error) throw new Error(error.message);
-  return count ?? 0;
-}
-
 export function useLeadTabCounts() {
   return useQuery<LeadTabCounts>({
     queryKey: ["lead-counts"],
     queryFn: async () => {
-      const [today, overdue, upcoming, all, closed] = await Promise.all([
-        countForTab("today"),
-        countForTab("overdue"),
-        countForTab("upcoming"),
-        countForTab("all"),
-        countForTab("closed"),
-      ]);
-      return { today, overdue, upcoming, all, closed };
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("lead_tab_counts");
+      if (error) throw new Error(error.message);
+      const row = data?.[0];
+      return {
+        today: row?.today_count ?? 0,
+        overdue: row?.overdue_count ?? 0,
+        upcoming: row?.upcoming_count ?? 0,
+        all: row?.all_count ?? 0,
+        closed: row?.closed_count ?? 0,
+      };
     },
     staleTime: 30 * 1000,
   });
@@ -528,6 +501,25 @@ export function useCreateLead() {
         contactId = contact.id;
       }
 
+      let cachedOptions =
+        queryClient.getQueryData<OptionRow[]>(OPTIONS_QUERY_KEY);
+      if (!cachedOptions) {
+        const { data: opts } = await supabase
+          .from("options")
+          .select("*")
+          .in("category", ["call_stage", "whatsapp_status"])
+          .in("key", ["not_called", "not_sent"]);
+        cachedOptions = opts ?? [];
+      }
+      const defaultCallStageId =
+        cachedOptions.find(
+          (o) => o.category === "call_stage" && o.key === "not_called"
+        )?.id ?? null;
+      const defaultWaStatusId =
+        cachedOptions.find(
+          (o) => o.category === "whatsapp_status" && o.key === "not_sent"
+        )?.id ?? null;
+
       const { data: lead, error: leadErr } = await supabase
         .from("leads")
         .insert({
@@ -535,6 +527,8 @@ export function useCreateLead() {
           contact_id: contactId,
           contact_role: input.contactRole?.trim() || null,
           status_id: input.statusId,
+          call_stage_id: defaultCallStageId,
+          whatsapp_status_id: defaultWaStatusId,
           assigned_to: input.assignedTo ?? userId,
           created_by: userId,
         })

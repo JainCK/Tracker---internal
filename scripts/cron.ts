@@ -38,7 +38,7 @@ async function main() {
         'daily_push',
         '35 3 * * *',
         format(
-          'select net.http_post(url := %L, headers := %L::jsonb, body := ''{}''::jsonb);',
+          'do $body$ begin if exists (select 1 from public.notifications where pushed_at is null) then perform net.http_post(url := %L, headers := %L::jsonb, body := ''{}''::jsonb); end if; end $body$;',
           $1::text,
           $2::text
         )

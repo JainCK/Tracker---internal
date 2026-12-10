@@ -124,6 +124,7 @@ export function EditableTextCell({
         type="text"
         aria-label="Edit cell value"
         value={draft}
+        onClick={(e) => e.stopPropagation()}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => commit()}
         onKeyDown={(e) => {
@@ -210,6 +211,7 @@ export function EditableSelectCell({
         ref={selectRef}
         aria-label="Select option"
         value={value ?? ""}
+        onClick={(e) => e.stopPropagation()}
         onBlur={() => onStopEdit()}
         onChange={(e) => {
           const nextId = e.target.value || null;
