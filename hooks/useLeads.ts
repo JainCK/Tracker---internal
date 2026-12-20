@@ -163,7 +163,7 @@ export function useLeadTabCounts() {
         closed: row?.closed_count ?? 0,
       };
     },
-    staleTime: 30 * 1000,
+    staleTime: 2 * 60 * 1000,
   });
 }
 
@@ -331,9 +331,11 @@ export function useUpdateLeadCell() {
         queryClient.setQueryData(key, data);
       }
     },
-    onSettled: () => {
+    onSettled: (_data, _err, vars) => {
       void queryClient.invalidateQueries({ queryKey: ["leads"] });
-      void queryClient.invalidateQueries({ queryKey: ["lead-counts"] });
+      if ("status_id" in vars.patch || "next_followup_date" in vars.patch) {
+        void queryClient.invalidateQueries({ queryKey: ["lead-counts"] });
+      }
     },
   });
 }
