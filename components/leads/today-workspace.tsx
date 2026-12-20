@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { CalendarCheck, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { CalendarCheck, Clock, Plus } from "lucide-react";
 import {
   DEFAULT_LEADS_FILTER,
   fetchLeadRowById,
@@ -16,6 +16,14 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useOptions } from "@/hooks/useOptions";
 import { useProfiles } from "@/hooks/useProfiles";
 import { formatFollowupDate, todayIst } from "@/lib/dates";
+import {
+  CALL_REMINDERS_EVENT,
+  CALL_REMINDERS_STORAGE_KEY,
+  formatTime12h,
+  getCallReminders,
+  type CallReminder,
+} from "@/lib/call-reminders";
+import { groupTodayLeads, type TodayLeadEntry } from "@/lib/today-grouping";
 import { StatusBadge } from "@/components/status-badge";
 import { ChannelIcon } from "@/components/grid/editable-cells";
 import { LeadQuickActions } from "@/components/leads/lead-quick-actions";
@@ -35,6 +43,30 @@ export function TodayWorkspace() {
     lead: LeadRow;
     channel?: LeadChannel;
   } | null>(null);
+  const [remindersByLeadId, setRemindersByLeadId] = useState<
+    Record<string, CallReminder>
+  >({});
+
+  useEffect(() => {
+    function syncReminders() {
+      const next: Record<string, CallReminder> = {};
+      for (const r of getCallReminders()) {
+        next[r.leadId] = r;
+      }
+      setRemindersByLeadId(next);
+    }
+
+    syncReminders();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CALL_REMINDERS_STORAGE_KEY) syncReminders();
+    };
+    window.addEventListener(CALL_REMINDERS_EVENT, syncReminders);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(CALL_REMINDERS_EVENT, syncReminders);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
 
   const { activeByCategory, optionById } = useOptions();
   const { profiles, profileById } = useProfiles();
@@ -74,6 +106,17 @@ export function TodayWorkspace() {
     [overdueRows, todayRows]
   );
 
+  const sections = useMemo(
+    () =>
+      groupTodayLeads({
+        overdueRows,
+        todayRows,
+        optionById,
+        remindersByLeadId,
+      }),
+    [overdueRows, todayRows, optionById, remindersByLeadId]
+  );
+
   const selectedLead = useMemo(() => {
     if (!selectedLeadId) return null;
     return (
@@ -107,7 +150,7 @@ export function TodayWorkspace() {
     }
   }
 
-  function renderLeadCard(lead: LeadRow, variant: "overdue" | "today") {
+  function renderLeadCard({ lead, variant, reminderTime }: TodayLeadEntry) {
     const statusOpt = lead.status_id
       ? optionById.get(lead.status_id)
       : undefined;
@@ -123,7 +166,9 @@ export function TodayWorkspace() {
           "cursor-pointer rounded-lg border p-3.5 transition-colors",
           variant === "overdue"
             ? "border-red-200 bg-red-50/70 hover:bg-red-50"
-            : "border-amber-200 bg-amber-50/70 hover:bg-amber-50"
+            : reminderTime
+              ? "border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50/70"
+              : "border-amber-200 bg-amber-50/70 hover:bg-amber-50"
         )}
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -134,6 +179,17 @@ export function TodayWorkspace() {
               </p>
               {statusOpt && (
                 <StatusBadge label={statusOpt.label} color={statusOpt.color} />
+              )}
+              {reminderTime && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                  <Clock className="h-3 w-3" />
+                  <span>Priority · {formatTime12h(reminderTime)} IST</span>
+                </span>
+              )}
+              {variant === "overdue" && (
+                <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                  Overdue
+                </span>
               )}
             </div>
 
@@ -228,7 +284,7 @@ export function TodayWorkspace() {
         <div className="rounded-lg border border-border bg-white p-6 text-sm text-slate-500">
           Loading today&apos;s follow-ups…
         </div>
-      ) : overdueRows.length === 0 && todayRows.length === 0 ? (
+      ) : sections.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-white p-10 text-center">
           <CalendarCheck className="h-8 w-8 text-emerald-600" />
           <p className="text-base font-medium text-slate-900">
@@ -248,31 +304,34 @@ export function TodayWorkspace() {
         </div>
       ) : (
         <div className="space-y-6">
-          {overdueRows.length > 0 && (
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-red-700">
-                  Overdue ({overdueRows.length})
-                </h2>
+          {sections.map((section) => (
+            <section key={section.id} className="space-y-2.5">
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
+                  {section.color && (
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: section.color }}
+                    />
+                  )}
+                  <h2
+                    className={cn(
+                      "text-xs font-semibold uppercase tracking-wider",
+                      section.kind === "priority"
+                        ? "text-indigo-700"
+                        : "text-slate-700"
+                    )}
+                  >
+                    {section.label} ({section.items.length})
+                  </h2>
+                </div>
+                <div className="h-px flex-1 bg-border" />
               </div>
               <div className="space-y-2.5">
-                {overdueRows.map((lead) => renderLeadCard(lead, "overdue"))}
+                {section.items.map((entry) => renderLeadCard(entry))}
               </div>
             </section>
-          )}
-
-          {todayRows.length > 0 && (
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-amber-800">
-                  Due Today ({todayRows.length})
-                </h2>
-              </div>
-              <div className="space-y-2.5">
-                {todayRows.map((lead) => renderLeadCard(lead, "today"))}
-              </div>
-            </section>
-          )}
+          ))}
         </div>
       )}
 

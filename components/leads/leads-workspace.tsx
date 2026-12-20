@@ -39,6 +39,9 @@ export function LeadsWorkspace({
     tab: initialTab,
   });
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [drawerInitialTab, setDrawerInitialTab] = useState<
+    "details" | "timeline" | "notes"
+  >("details");
   const [fetchedDrawerLead, setFetchedDrawerLead] = useState<LeadRow | null>(
     null
   );
@@ -158,6 +161,7 @@ export function LeadsWorkspace({
     async (leadId: string) => {
       setAddDialogOpen(false);
       const inList = rows.find((r) => r.id === leadId);
+      setDrawerInitialTab("details");
       if (inList) {
         setSelectedLeadId(leadId);
         return;
@@ -248,7 +252,10 @@ export function LeadsWorkspace({
               optionById={optionById}
               profileById={profileById}
               coldMaxAttempts={coldMaxAttempts}
-              onOpenDrawer={(row) => setSelectedLeadId(row.id ?? null)}
+              onOpenDrawer={(row) => {
+                setDrawerInitialTab("details");
+                setSelectedLeadId(row.id ?? null);
+              }}
               onLogTouch={(lead, channel) =>
                 setLogTouchTarget({ lead, channel })
               }
@@ -272,9 +279,13 @@ export function LeadsWorkspace({
               industries={activeByCategory.industry}
               profiles={profiles}
               coldMaxAttempts={coldMaxAttempts}
+              totalTabCount={counts?.[filters.tab]}
               cellStates={cellStates}
               onSaveCell={handleSaveCell}
-              onOpenDrawer={(row) => setSelectedLeadId(row.id ?? null)}
+              onOpenDrawer={(row, tab) => {
+                setDrawerInitialTab(tab ?? "details");
+                setSelectedLeadId(row.id ?? null);
+              }}
               onLogTouch={(lead, channel) =>
                 setLogTouchTarget({ lead, channel })
               }
@@ -306,6 +317,7 @@ export function LeadsWorkspace({
 
       <LeadDrawer
         lead={selectedLead}
+        initialTab={drawerInitialTab}
         statuses={activeByCategory.lead_status}
         callStages={activeByCategory.call_stage}
         whatsappStatuses={activeByCategory.whatsapp_status}

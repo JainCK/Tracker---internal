@@ -45,6 +45,9 @@ export function useLogTouchpoint() {
       void queryClient.invalidateQueries({
         queryKey: ["lead-timeline", vars.leadId],
       });
+      void queryClient.invalidateQueries({
+        queryKey: ["lead-notes", vars.leadId],
+      });
     },
   });
 }

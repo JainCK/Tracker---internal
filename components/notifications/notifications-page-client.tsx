@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, CheckCheck } from "lucide-react";
+import { Bell, BellOff, CheckCheck, Send } from "lucide-react";
 import {
   useMarkNotificationsRead,
   useNotifications,
@@ -18,6 +19,17 @@ export function NotificationsPageClient() {
   const { notifications, unreadCount, isLoading, error } = useNotifications();
   const markRead = useMarkNotificationsRead();
   const push = usePushSubscription();
+  const [testNotice, setTestNotice] = useState<string | null>(null);
+
+  async function handleSendTest() {
+    setTestNotice(null);
+    try {
+      const msg = await push.sendTest();
+      setTestNotice(msg);
+    } catch {
+      // push.error displays failure details
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -59,30 +71,50 @@ export function NotificationsPageClient() {
                     : "Get notified on this device for daily follow-ups and assigned tasks."}
             </p>
             {push.error && <p className="text-xs text-red-600">{push.error}</p>}
+            {testNotice && (
+              <p className="text-xs text-emerald-700">{testNotice}</p>
+            )}
           </div>
 
           {push.supported && (
-            <Button
-              type="button"
-              variant={push.isSubscribed ? "outline" : "default"}
-              className="min-h-[44px] shrink-0 md:min-h-[36px]"
-              disabled={push.busy || push.permission === "denied"}
-              onClick={() =>
-                void (push.isSubscribed ? push.unsubscribe() : push.subscribe())
-              }
-            >
-              {push.isSubscribed ? (
-                <>
-                  <BellOff className="h-4 w-4" />
-                  <span>{push.busy ? "Updating…" : "Disable push"}</span>
-                </>
-              ) : (
-                <>
-                  <Bell className="h-4 w-4" />
-                  <span>{push.busy ? "Enabling…" : "Enable push"}</span>
-                </>
+            <div className="flex flex-wrap items-center gap-2">
+              {push.isSubscribed && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-[44px] shrink-0 md:min-h-[36px]"
+                  disabled={push.busy}
+                  onClick={() => void handleSendTest()}
+                >
+                  <Send className="h-4 w-4" />
+                  <span>Test push</span>
+                </Button>
               )}
-            </Button>
+              <Button
+                type="button"
+                variant={push.isSubscribed ? "outline" : "default"}
+                className="min-h-[44px] shrink-0 md:min-h-[36px]"
+                disabled={push.busy || push.permission === "denied"}
+                onClick={() => {
+                  setTestNotice(null);
+                  void (push.isSubscribed
+                    ? push.unsubscribe()
+                    : push.subscribe());
+                }}
+              >
+                {push.isSubscribed ? (
+                  <>
+                    <BellOff className="h-4 w-4" />
+                    <span>{push.busy ? "Updating…" : "Disable push"}</span>
+                  </>
+                ) : (
+                  <>
+                    <Bell className="h-4 w-4" />
+                    <span>{push.busy ? "Enabling…" : "Enable push"}</span>
+                  </>
+                )}
+              </Button>
+            </div>
           )}
         </CardContent>
       </Card>

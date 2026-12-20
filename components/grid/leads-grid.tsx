@@ -44,9 +44,10 @@ interface LeadsGridProps {
   industries: OptionRow[];
   profiles: ProfileSummary[];
   coldMaxAttempts: number;
+  totalTabCount?: number;
   cellStates: Record<string, CellSaveState>;
   onSaveCell: (vars: UpdateLeadCellVariables) => void;
-  onOpenDrawer: (row: LeadRow) => void;
+  onOpenDrawer: (row: LeadRow, tab?: "details" | "timeline" | "notes") => void;
   onLogTouch: (row: LeadRow, initialChannel?: LeadChannel) => void;
   onAddLead?: () => void;
 }
@@ -76,6 +77,7 @@ export function LeadsGrid({
   industries,
   profiles,
   coldMaxAttempts,
+  totalTabCount,
   cellStates,
   onSaveCell,
   onOpenDrawer,
@@ -90,6 +92,12 @@ export function LeadsGrid({
   const [editingCell, setEditingCell] = useState<{
     rowId: string;
     colId: string;
+  } | null>(null);
+  const [hoveredNote, setHoveredNote] = useState<{
+    business: string;
+    text: string;
+    top: number;
+    left: number;
   } | null>(null);
 
   const today = todayIst();
@@ -132,11 +140,25 @@ export function LeadsGrid({
   const columns = useMemo<Array<ColumnDef<LeadRow>>>(
     () => [
       {
+        id: "serial",
+        header: "#",
+        meta: {
+          width: 48,
+          stickyLeft: 0,
+          editable: false,
+        } satisfies GridColMeta,
+        cell: ({ row }) => (
+          <span className="block px-1 text-center font-mono text-xs text-slate-400 select-none">
+            {row.index + 1}
+          </span>
+        ),
+      },
+      {
         id: "business_name",
         header: "Business",
         meta: {
-          width: 190,
-          stickyLeft: 0,
+          width: 185,
+          stickyLeft: 48,
           editable: true,
           sortKey: "business_name",
         } satisfies GridColMeta,
@@ -166,7 +188,7 @@ export function LeadsGrid({
         header: "Contact",
         meta: {
           width: 155,
-          stickyLeft: 190,
+          stickyLeft: 233,
           stickyShadow: true,
           editable: true,
           sortKey: "contact_name",
@@ -424,6 +446,59 @@ export function LeadsGrid({
         ),
       },
       {
+        id: "latest_note",
+        header: "Notes",
+        meta: {
+          width: 200,
+          editable: false,
+        } satisfies GridColMeta,
+        cell: ({ row }) => {
+          const r = row.original;
+          const noteText = r.latest_note?.trim() ?? "";
+
+          const showTooltip = (el: HTMLElement) => {
+            if (!noteText) return;
+            const rect = el.getBoundingClientRect();
+            const top =
+              rect.bottom + 140 > window.innerHeight
+                ? Math.max(12, rect.top - 120)
+                : rect.bottom + 6;
+            const left = Math.max(
+              12,
+              Math.min(rect.left, window.innerWidth - 340)
+            );
+            setHoveredNote({
+              business: r.business_name ?? "Lead",
+              text: noteText,
+              top,
+              left,
+            });
+          };
+
+          return (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setHoveredNote(null);
+                onOpenDrawer(r, "notes");
+              }}
+              onMouseEnter={(e) => showTooltip(e.currentTarget)}
+              onMouseLeave={() => setHoveredNote(null)}
+              onFocus={(e) => showTooltip(e.currentTarget)}
+              onBlur={() => setHoveredNote(null)}
+              className="flex h-full w-full items-center truncate rounded px-1 text-left text-xs hover:bg-slate-100"
+            >
+              {noteText ? (
+                <span className="truncate text-slate-700">{noteText}</span>
+              ) : (
+                <span className="text-slate-400">—</span>
+              )}
+            </button>
+          );
+        },
+      },
+      {
         id: "actions",
         header: "",
         meta: { width: 120, editable: false } satisfies GridColMeta,
@@ -609,125 +684,33 @@ export function LeadsGrid({
       : 0;
 
   return (
-    <div
-      ref={scrollRef}
-      tabIndex={0}
-      role="grid"
-      aria-label="Leads grid"
-      aria-rowcount={tableRows.length}
-      onKeyDown={handleGridKeyDown}
-      className="relative h-[calc(100vh-280px)] min-h-[400px] overflow-auto rounded-lg border border-border bg-white focus:outline-none"
-    >
-      <table className="w-max min-w-full border-collapse text-left text-sm">
-        <thead className="sticky top-0 z-20 bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500 shadow-[0_1px_0_0_#e2e8f0]">
-          {table.getHeaderGroups().map((hg) => (
-            <tr key={hg.id} className="h-10">
-              {hg.headers.map((header) => {
-                const meta = header.column.columnDef.meta as
-                  GridColMeta | undefined;
-                const isSticky = meta?.stickyLeft !== undefined;
-                const sortKey = meta?.sortKey;
-                const isSorted = sortKey && sortBy === sortKey;
-
-                return (
-                  <th
-                    key={header.id}
-                    style={{
-                      width: meta?.width,
-                      minWidth: meta?.width,
-                      maxWidth: meta?.width,
-                      left: meta?.stickyLeft,
-                    }}
-                    className={cn(
-                      "border-b border-r border-border bg-slate-50 px-2.5 py-2 select-none",
-                      isSticky && "sticky z-30",
-                      meta?.stickyShadow &&
-                        "shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]"
-                    )}
-                  >
-                    {sortKey ? (
-                      <button
-                        type="button"
-                        onClick={() => onSortChange(sortKey)}
-                        className="inline-flex items-center gap-1 hover:text-slate-900"
-                      >
-                        <span>
-                          {flexRender(
-                            header.column.columnDef.header,
-                            header.getContext()
-                          )}
-                        </span>
-                        {isSorted ? (
-                          sortDir === "asc" ? (
-                            <ArrowUp className="h-3.5 w-3.5 text-indigo-600" />
-                          ) : (
-                            <ArrowDown className="h-3.5 w-3.5 text-indigo-600" />
-                          )
-                        ) : (
-                          <ArrowUpDown className="h-3 w-3 text-slate-400" />
-                        )}
-                      </button>
-                    ) : (
-                      flexRender(
-                        header.column.columnDef.header,
-                        header.getContext()
-                      )
-                    )}
-                  </th>
-                );
-              })}
-            </tr>
-          ))}
-        </thead>
-        <tbody>
-          {paddingTop > 0 && (
-            <tr>
-              <td colSpan={columns.length} style={{ height: paddingTop }} />
-            </tr>
-          )}
-
-          {virtualItems.map((vRow) => {
-            const row = tableRows[vRow.index]!;
-            const r = row.original;
-            const isOverdue = Boolean(
-              !r.is_closed &&
-              r.next_followup_date &&
-              r.next_followup_date < today
-            );
-            const isToday = Boolean(
-              !r.is_closed &&
-              r.next_followup_date &&
-              r.next_followup_date === today
-            );
-            const rowBg = isOverdue
-              ? "bg-red-50 hover:bg-red-100/70"
-              : isToday
-                ? "bg-amber-50 hover:bg-amber-100/70"
-                : "bg-white hover:bg-slate-50";
-
-            return (
-              <tr
-                key={row.id}
-                role="row"
-                aria-rowindex={vRow.index + 1}
-                onClick={() => onOpenDrawer(r)}
-                className={cn(
-                  "group h-[40px] cursor-pointer transition-colors",
-                  rowBg
-                )}
-              >
-                {row.getVisibleCells().map((cell, cIdx) => {
-                  const meta = cell.column.columnDef.meta as
+    <div className="overflow-hidden rounded-lg border border-border bg-white">
+      <div
+        ref={scrollRef}
+        tabIndex={0}
+        role="grid"
+        aria-label="Leads grid"
+        aria-rowcount={tableRows.length}
+        onKeyDown={handleGridKeyDown}
+        onScroll={() => {
+          if (hoveredNote) setHoveredNote(null);
+        }}
+        className="relative h-[calc(100vh-310px)] min-h-[380px] overflow-auto focus:outline-none"
+      >
+        <table className="w-max min-w-full border-collapse text-left text-sm">
+          <thead className="sticky top-0 z-20 bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500 shadow-[0_1px_0_0_#e2e8f0]">
+            {table.getHeaderGroups().map((hg) => (
+              <tr key={hg.id} className="h-10">
+                {hg.headers.map((header) => {
+                  const meta = header.column.columnDef.meta as
                     GridColMeta | undefined;
                   const isSticky = meta?.stickyLeft !== undefined;
-                  const isFocused =
-                    focusedCell?.rowIndex === vRow.index &&
-                    focusedCell?.colIndex === cIdx;
+                  const sortKey = meta?.sortKey;
+                  const isSorted = sortKey && sortBy === sortKey;
 
                   return (
-                    <td
-                      key={cell.id}
-                      role="gridcell"
+                    <th
+                      key={header.id}
                       style={{
                         width: meta?.width,
                         minWidth: meta?.width,
@@ -735,41 +718,184 @@ export function LeadsGrid({
                         left: meta?.stickyLeft,
                       }}
                       className={cn(
-                        "h-[40px] border-b border-r border-border px-1.5 py-0.5 align-middle",
-                        isSticky && "sticky z-10",
-                        isSticky &&
-                          (isOverdue
-                            ? "bg-red-50 group-hover:bg-red-100/70"
-                            : isToday
-                              ? "bg-amber-50 group-hover:bg-amber-100/70"
-                              : "bg-white group-hover:bg-slate-50"),
+                        "border-b border-r border-border bg-slate-50 px-2.5 py-2 select-none",
+                        isSticky && "sticky z-30",
                         meta?.stickyShadow &&
-                          "shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]",
-                        isFocused && "ring-2 ring-inset ring-indigo-600"
+                          "shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]"
                       )}
                     >
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext()
+                      {sortKey ? (
+                        <button
+                          type="button"
+                          onClick={() => onSortChange(sortKey)}
+                          className="inline-flex items-center gap-1 hover:text-slate-900"
+                        >
+                          <span>
+                            {flexRender(
+                              header.column.columnDef.header,
+                              header.getContext()
+                            )}
+                          </span>
+                          {isSorted ? (
+                            sortDir === "asc" ? (
+                              <ArrowUp className="h-3.5 w-3.5 text-indigo-600" />
+                            ) : (
+                              <ArrowDown className="h-3.5 w-3.5 text-indigo-600" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="h-3 w-3 text-slate-400" />
+                          )}
+                        </button>
+                      ) : (
+                        flexRender(
+                          header.column.columnDef.header,
+                          header.getContext()
+                        )
                       )}
-                    </td>
+                    </th>
                   );
                 })}
               </tr>
-            );
-          })}
+            ))}
+          </thead>
+          <tbody>
+            {paddingTop > 0 && (
+              <tr>
+                <td colSpan={columns.length} style={{ height: paddingTop }} />
+              </tr>
+            )}
 
-          {paddingBottom > 0 && (
-            <tr>
-              <td colSpan={columns.length} style={{ height: paddingBottom }} />
-            </tr>
+            {virtualItems.map((vRow) => {
+              const row = tableRows[vRow.index]!;
+              const r = row.original;
+              const isOverdue = Boolean(
+                !r.is_closed &&
+                r.next_followup_date &&
+                r.next_followup_date < today
+              );
+              const isToday = Boolean(
+                !r.is_closed &&
+                r.next_followup_date &&
+                r.next_followup_date === today
+              );
+              const rowBg = isOverdue
+                ? "bg-red-50 hover:bg-red-100/70"
+                : isToday
+                  ? "bg-amber-50 hover:bg-amber-100/70"
+                  : "bg-white hover:bg-slate-50";
+
+              return (
+                <tr
+                  key={row.id}
+                  role="row"
+                  aria-rowindex={vRow.index + 1}
+                  onClick={() => onOpenDrawer(r)}
+                  className={cn(
+                    "group h-[40px] cursor-pointer transition-colors",
+                    rowBg
+                  )}
+                >
+                  {row.getVisibleCells().map((cell, cIdx) => {
+                    const meta = cell.column.columnDef.meta as
+                      GridColMeta | undefined;
+                    const isSticky = meta?.stickyLeft !== undefined;
+                    const isFocused =
+                      focusedCell?.rowIndex === vRow.index &&
+                      focusedCell?.colIndex === cIdx;
+
+                    return (
+                      <td
+                        key={cell.id}
+                        role="gridcell"
+                        style={{
+                          width: meta?.width,
+                          minWidth: meta?.width,
+                          maxWidth: meta?.width,
+                          left: meta?.stickyLeft,
+                        }}
+                        className={cn(
+                          "h-[40px] border-b border-r border-border px-1.5 py-0.5 align-middle",
+                          isSticky && "sticky z-10",
+                          isSticky &&
+                            (isOverdue
+                              ? "bg-red-50 group-hover:bg-red-100/70"
+                              : isToday
+                                ? "bg-amber-50 group-hover:bg-amber-100/70"
+                                : "bg-white group-hover:bg-slate-50"),
+                          meta?.stickyShadow &&
+                            "shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]",
+                          isFocused && "ring-2 ring-inset ring-indigo-600"
+                        )}
+                      >
+                        {flexRender(
+                          cell.column.columnDef.cell,
+                          cell.getContext()
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+
+            {paddingBottom > 0 && (
+              <tr>
+                <td
+                  colSpan={columns.length}
+                  style={{ height: paddingBottom }}
+                />
+              </tr>
+            )}
+          </tbody>
+        </table>
+
+        {isFetchingNextPage && (
+          <div className="border-t border-border bg-slate-50 py-2 text-center text-xs text-slate-500">
+            Loading more leads…
+          </div>
+        )}
+      </div>
+
+      {/* Excel-style row count status bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
+        <div className="flex items-center gap-3">
+          <span className="font-medium text-slate-700">
+            Showing {rows.length}
+            {typeof totalTabCount === "number" && totalTabCount > rows.length
+              ? ` of ${totalTabCount}`
+              : ""}{" "}
+            {rows.length === 1 ? "row" : "rows"}
+          </span>
+          {focusedCell && (
+            <span className="text-slate-500">
+              Row {focusedCell.rowIndex + 1} of {rows.length}
+            </span>
           )}
-        </tbody>
-      </table>
+        </div>
+        {hasNextPage && (
+          <button
+            type="button"
+            disabled={isFetchingNextPage}
+            onClick={fetchNextPage}
+            className="font-medium text-indigo-600 hover:text-indigo-800 disabled:opacity-50"
+          >
+            {isFetchingNextPage ? "Loading…" : "Load more rows"}
+          </button>
+        )}
+      </div>
 
-      {isFetchingNextPage && (
-        <div className="border-t border-border bg-slate-50 py-2 text-center text-xs text-slate-500">
-          Loading more leads…
+      {hoveredNote && (
+        <div
+          role="tooltip"
+          style={{ top: hoveredNote.top, left: hoveredNote.left }}
+          className="pointer-events-none fixed z-50 w-80 max-w-[calc(100vw-24px)] rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs text-white shadow-xl"
+        >
+          <p className="mb-1 font-semibold text-indigo-300">
+            {hoveredNote.business} · Latest Note
+          </p>
+          <p className="max-h-48 overflow-hidden whitespace-pre-wrap leading-relaxed text-slate-100">
+            {hoveredNote.text}
+          </p>
         </div>
       )}
     </div>

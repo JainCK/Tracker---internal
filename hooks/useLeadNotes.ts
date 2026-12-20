@@ -44,6 +44,7 @@ export function useAddLeadNote(leadId: string) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["lead-notes", leadId] });
+      void queryClient.invalidateQueries({ queryKey: ["leads"] });
     },
   });
 }
@@ -62,6 +63,7 @@ export function useDeleteLeadNote(leadId: string) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["lead-notes", leadId] });
+      void queryClient.invalidateQueries({ queryKey: ["leads"] });
     },
   });
 }

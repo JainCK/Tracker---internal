@@ -42,6 +42,14 @@ export function usePushSubscription() {
         return;
       }
       const sub = await reg.pushManager.getSubscription();
+      if (sub && Notification.permission === "granted") {
+        // Ensure browser subscription stays registered in DB (e.g. after another device signed out)
+        void fetch("/api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(sub.toJSON()),
+        }).catch(() => undefined);
+      }
       setIsSubscribed(Boolean(sub));
     } catch {
       setIsSubscribed(false);
@@ -136,6 +144,36 @@ export function usePushSubscription() {
     }
   }, []);
 
+  const sendTest = useCallback(async (): Promise<string> => {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/push/test", { method: "POST" });
+      const json = (await res.json()) as {
+        sent?: number;
+        failed?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json.error ?? "Failed to send test notification");
+      }
+      if (!json.sent) {
+        throw new Error(
+          json.error ??
+            "No active device subscription received the test push. Try disabling and re-enabling push on this device."
+        );
+      }
+      return `Test notification sent to ${json.sent} device(s).`;
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Unable to send test notification";
+      setError(msg);
+      throw new Error(msg);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
   return {
     supported,
     permission,
@@ -144,5 +182,6 @@ export function usePushSubscription() {
     error,
     subscribe,
     unsubscribe,
+    sendTest,
   };
 }

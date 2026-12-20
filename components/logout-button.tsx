@@ -18,9 +18,14 @@ export function LogoutButton() {
           const reg = await navigator.serviceWorker.getRegistration();
           const sub = reg ? await reg.pushManager.getSubscription() : null;
           if (sub) {
+            const endpoint = sub.endpoint;
             await sub.unsubscribe();
+            await fetch("/api/push/subscribe", {
+              method: "DELETE",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ endpoint }),
+            });
           }
-          await fetch("/api/push/subscribe", { method: "DELETE" });
         } catch {
           // Best-effort cleanup before sign out
         }

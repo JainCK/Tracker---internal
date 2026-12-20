@@ -650,6 +650,7 @@ export type Database = {
           industry_other: string | null;
           is_closed: boolean | null;
           last_touch_at: string | null;
+          latest_note: string | null;
           next_followup_channel: Database["public"]["Enums"]["channel"] | null;
           next_followup_date: string | null;
           phone_e164: string | null;

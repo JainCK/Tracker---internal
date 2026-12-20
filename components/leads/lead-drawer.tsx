@@ -19,8 +19,11 @@ import { LeadTimeline } from "@/components/leads/lead-timeline";
 import { LeadNotes } from "@/components/leads/lead-notes";
 import { cn } from "@/lib/utils";
 
+type DrawerTab = "details" | "timeline" | "notes";
+
 interface LeadDrawerProps {
   lead: LeadRow | null;
+  initialTab?: DrawerTab;
   statuses: OptionRow[];
   callStages: OptionRow[];
   whatsappStatuses: OptionRow[];
@@ -32,10 +35,9 @@ interface LeadDrawerProps {
   onLogTouch?: (lead: LeadRow, initialChannel?: LeadChannel) => void;
 }
 
-type DrawerTab = "details" | "timeline" | "notes";
-
 export function LeadDrawer({
   lead,
+  initialTab = "details",
   statuses,
   callStages,
   whatsappStatuses,
@@ -46,7 +48,7 @@ export function LeadDrawer({
   onDelete,
   onLogTouch,
 }: LeadDrawerProps) {
-  const [tab, setTab] = useState<DrawerTab>("details");
+  const [tab, setTab] = useState<DrawerTab>(initialTab);
   const [businessName, setBusinessName] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactRole, setContactRole] = useState("");
@@ -73,7 +75,7 @@ export function LeadDrawer({
 
   useEffect(() => {
     if (!lead) return;
-    setTab("details");
+    setTab(initialTab);
     setBusinessName(lead.business_name ?? "");
     setContactName(lead.contact_name ?? "");
     setContactRole(lead.contact_role ?? "");
@@ -96,9 +98,9 @@ export function LeadDrawer({
     );
     setError(null);
     setSavedNotice(false);
-    // Sync drawer form only when opening a different lead so remote Realtime refreshes never overwrite unsaved edits.
+    // Sync drawer form only when opening a lead/tab so remote Realtime refreshes never overwrite unsaved edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leadId]);
+  }, [leadId, initialTab]);
 
   useEffect(() => {
     if (!lead) return;
